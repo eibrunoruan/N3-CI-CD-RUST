@@ -1,0 +1,22 @@
+concurrent = 1
+check_interval = 0
+shutdown_timeout = 0
+
+[session_server]
+  session_timeout = 1800
+
+[[runners]]
+  name = "gitlab-runner-deploy"
+  url = "http://gitlab.local:80"
+  token = "COLE_O_TOKEN_DE_DEPLOY_AQUI"
+  executor = "docker"
+  tag_list = ["deploy-runner"]
+  [runners.cache]
+  [runners.docker]
+    tls_verify = false
+    image = "docker:latest"
+    privileged = true
+    volumes = ["/var/run/docker.sock:/var/run/docker.sock", "/cache"]
+    network_mode = "lab-devops-infra_default"
+
+# Replace the token above with the token you obtain when registering the runner in GitLab

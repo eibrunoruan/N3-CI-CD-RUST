@@ -1,0 +1,64 @@
+stages:
+  - build
+  - test
+  - deploy
+
+variables:
+  # Ensure docker CLI uses the host docker when the runner mounts the socket
+  DOCKER_HOST: "unix:///var/run/docker.sock"
+
+build-image:
+  stage: build
+  image: docker:latest
+  tags:
+    - build-runner
+  script:
+    - docker login -u "$CI_REGISTRY_USER" -p "$CI_JOB_TOKEN" "$CI_REGISTRY"
+    - docker build -t "$CI_REGISTRY_IMAGE:$CI_COMMIT_SHORT_SHA" .
+    - docker push "$CI_REGISTRY_IMAGE:$CI_COMMIT_SHORT_SHA"
+    - docker tag "$CI_REGISTRY_IMAGE:$CI_COMMIT_SHORT_SHA" "$CI_REGISTRY_IMAGE:latest"
+    - docker push "$CI_REGISTRY_IMAGE:latest"
+  only:
+    - branches
+
+unit-tests:
+  stage: test
+  image: rust:latest
+  tags:
+    - build-runner
+  script:
+    - rustup component add clippy || true
+    - cargo --version
+    - cargo test --all --verbose
+  artifacts:
+    when: always
+    paths:
+      - target
+
+integration-tests:
+  stage: test
+  image: docker:latest
+  tags:
+    - build-runner
+  script:
+    - docker login -u "$CI_REGISTRY_USER" -p "$CI_JOB_TOKEN" "$CI_REGISTRY"
+    - docker pull "$CI_REGISTRY_IMAGE:$CI_COMMIT_SHORT_SHA" || docker pull "$CI_REGISTRY_IMAGE:latest"
+    - docker run --rm "$CI_REGISTRY_IMAGE:$CI_COMMIT_SHORT_SHA" /bin/sh -c "echo 'run your integration test command here'"
+  when: on_success
+
+deploy-prod:
+  stage: deploy
+  image: docker:latest
+  tags:
+    - deploy-runner
+  environment:
+    name: production
+    url: http://gitlab.local
+  script:
+    - docker login -u "$CI_REGISTRY_USER" -p "$CI_JOB_TOKEN" "$CI_REGISTRY"
+    - docker pull "$CI_REGISTRY_IMAGE:latest"
+    - docker stop app || true
+    - docker rm app || true
+    - docker run -d --name app -p 80:80 "$CI_REGISTRY_IMAGE:latest"
+  only:
+    - main
